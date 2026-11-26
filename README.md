@@ -54,3 +54,14 @@ Decision Tree (Pre-Pruned)	0.874	0.878	0.859
 Logistic Regression	0.864	0.868	0.871
 Decision Tree (Baseline)	0.862	0.866	0.856
 KNN	0.844	0.848	0.850
+
+## Limitations
+
+Read these before trusting the 92.0% accuracy / 0.922 macro F1 headline.
+
+- **Random split on time-series data.** The 80/20 split (`train_test_split`, stratified, `random_state=42`) and the 5-fold cross-validation shuffle hourly rows. Neighbouring hours are highly autocorrelated, so near-duplicates of each test hour sit in the training set. Scores are therefore optimistic compared with a time-ordered split (train on the earlier months, test on the later ones), which has not been run.
+- **Labels come from the same quantities the features describe.** The Good/Moderate/Poor label is built from the CO, C6H6, NOx and NO2 ground-truth values. The features include the same-hour readings of metal-oxide sensors that respond to those gases, and the previous-hour and 24-hour-average values of those pollutants. The task is closer to "estimate today's class from a sensor reading and yesterday's values" than to forecasting.
+- **Relative labels, not regulatory ones.** Classes use each pollutant's own 25th/75th percentile over the whole year, so they say "low / middle / high compared with this year", not an official AQI category. The percentiles are also computed on all rows, including the test rows. About 19.7% of rows are ties in the four-pollutant vote and are resolved by a fixed rule (Poor > Good > Moderate).
+- **One year, one site.** The data covers about 12 months at a single road-level location in one Italian city, so seasonal patterns are seen only once and results may not transfer to other places or years.
+- **Calendar features are plain integers.** `hour`, `day_of_week` and `month` are stored as numbers, not as sine/cosine pairs, so the model sees hour 23 and hour 0 as far apart.
+- **Data handling.** `NMHC(GT)` is dropped (>90% missing), the other gaps are filled by time interpolation, and outliers are capped at 1.5×IQR. Capping and scaling were done before the train/test split in the preparation notebook.
