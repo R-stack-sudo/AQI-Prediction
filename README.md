@@ -10,7 +10,7 @@ This project takes ~9,357 hours (roughly one year, March 2004 – April 2005) of
 Task	Multi-class classification (3 classes: Good / Moderate / Poor)
 Data	UCI Air Quality Data Set (hourly gas sensor + weather readings)
 Rows	9,357 hourly records → 9,334 after feature engineering
-Best model (as reported)	XGBoost — 92.0% accuracy, 0.922 macro F1 (see Limitations before trusting this number)
+Best model (as reported)	XGBoost — 92.7% accuracy, 0.929 macro F1 (see Limitations before trusting this number)
 Notebooks	AQI_prediction_phase1.ipynb (data prep), AQI_prediction_phase2.ipynb (modeling)
 
 Dataset
@@ -32,7 +32,7 @@ Missing values: NMHC(GT) is dropped (>90% missing); remaining gaps (~4–18%) ar
 Duplicates: Checked for duplicate timestamps (none found).
 Outliers: Visualized with boxplots and capped using the 1.5×IQR rule (Winsorization).
 EDA: Time-series trend plots, distribution histograms, Q-Q plots, monthly/hourly (diurnal) seasonality analysis, violin plots, and a correlation heatmap. Key findings: strong winter-vs-summer seasonality, a clear morning/evening rush-hour double-peak in pollutants, right-skewed (non-normal) distributions, and high cross-correlation between several pollutants and their corresponding sensors.
-Feature engineering: For every column, adds a 1-hour lag (_lag_1hr) and a 24-hour rolling mean (_roll_24hr), plus hour, day_of_week, and month features.
+Feature engineering: For every column, adds a 1-hour lag (_lag_1hr) and a 24-hour rolling mean (_roll_24hr), plus cyclical (sine/cosine) encodings of hour, day of week and month.
 Scaling & export: Features are standardized with StandardScaler and saved to model_features_X.csv; the (unscaled) pollutant targets are saved to model_targets_y.csv.
 
 Phase 2 — Modeling (AQI_prediction_phase2.ipynb)
@@ -44,24 +44,24 @@ Final comparison: All tuned models are compared on the held-out test set and val
 
 Results
 
-As reported in the notebook (test set, 80/20 split):
+As reported in the notebook (test set, 80/20 split), after re-running both notebooks with sine/cosine calendar features. The earlier integer-calendar run gave nearly the same ranking (XGBoost 0.926 accuracy, 0.928 macro F1 on the same data), so the encoding change did not move the results:
 Model	Accuracy	Macro F1	5-Fold Mean F1
-XGBoost	0.920	0.922	0.920
-Random Forest (Tuned)	0.913	0.916	0.910
-SVM (RBF)	0.893	0.896	0.897
-Decision Tree (Post-Pruned)	0.878	0.882	0.872
-Decision Tree (Pre-Pruned)	0.874	0.878	0.859
-Logistic Regression	0.864	0.868	0.871
-Decision Tree (Baseline)	0.862	0.866	0.856
-KNN	0.844	0.848	0.850
+XGBoost	0.927	0.929	0.919
+Random Forest (Tuned)	0.913	0.916	0.912
+SVM (RBF)	0.901	0.904	0.897
+Decision Tree (Post-Pruned)	0.874	0.877	0.863
+Logistic Regression	0.873	0.876	0.871
+Decision Tree (Pre-Pruned)	0.869	0.872	0.868
+Decision Tree (Baseline)	0.852	0.856	0.860
+KNN	0.852	0.856	0.850
 
 ## Limitations
 
-Read these before trusting the 92.0% accuracy / 0.922 macro F1 headline.
+Read these before trusting the 92.7% accuracy / 0.929 macro F1 headline.
 
 - **Random split on time-series data.** The 80/20 split (`train_test_split`, stratified, `random_state=42`) and the 5-fold cross-validation shuffle hourly rows. Neighbouring hours are highly autocorrelated, so near-duplicates of each test hour sit in the training set. Scores are therefore optimistic compared with a time-ordered split (train on the earlier months, test on the later ones), which has not been run.
 - **Labels come from the same quantities the features describe.** The Good/Moderate/Poor label is built from the CO, C6H6, NOx and NO2 ground-truth values. The features include the same-hour readings of metal-oxide sensors that respond to those gases, and the previous-hour and 24-hour-average values of those pollutants. The task is closer to "estimate today's class from a sensor reading and yesterday's values" than to forecasting.
 - **Relative labels, not regulatory ones.** Classes use each pollutant's own 25th/75th percentile over the whole year, so they say "low / middle / high compared with this year", not an official AQI category. The percentiles are also computed on all rows, including the test rows. About 19.7% of rows are ties in the four-pollutant vote and are resolved by a fixed rule (Poor > Good > Moderate).
 - **One year, one site.** The data covers about 12 months at a single road-level location in one Italian city, so seasonal patterns are seen only once and results may not transfer to other places or years.
-- **Calendar features are plain integers.** `hour`, `day_of_week` and `month` are stored as numbers, not as sine/cosine pairs, so the model sees hour 23 and hour 0 as far apart.
+- **Reproducibility.** The notebook now reads `AirQualityUCI.xlsx` (the file in this repo). Numbers differ slightly from earlier runs because of that file's float precision and newer library versions (scikit-learn 1.6, pandas 2.2).
 - **Data handling.** `NMHC(GT)` is dropped (>90% missing), the other gaps are filled by time interpolation, and outliers are capped at 1.5×IQR. Capping and scaling were done before the train/test split in the preparation notebook.
